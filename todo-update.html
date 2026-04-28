@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Todo List Update</title>
+    <link rel="stylesheet" type="text/css" href="style.css" />
+  </head>
+  <body>
+    <h2>Todo List Update</h2>
+
+    <div class="block-center">
+      <p><span class="error-head">* required field.</span></p>
+      <p><span id="page-message">Enter fields and click Save</span></p>
+
+      <form class="inline" id="listForm" onsubmit="updateListName(event)">
+        Name:
+        <input type="text" id="listName" />
+        <span id="nameErr" class="error">*</span>
+        <button type="submit">Update</button>
+      </form>
+
+      <form class="inline" onsubmit="deleteThisList(event)">
+        <button type="submit">Delete</button>
+      </form>
+
+      <form class="inline" action="todo-list.html" method="get">
+        <button type="submit">Lists</button>
+      </form>
+
+      <br /><br />
+
+      <div id="todo-items">
+        <table class="center" id="todo-item-table"></table>
+      </div>
+    </div>
+
+    <script>
+      function getAuthHeader() {
+        var token = sessionStorage.getItem("token");
+        if (token) return "Basic " + token;
+        return null;
+      }
+
+      function addAuthHeader(xmlhttp) {
+        var auth = getAuthHeader();
+        if (auth) xmlhttp.setRequestHeader("Authorization", auth);
+        xmlhttp.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+      }
+
+      function logout() {
+        var xmlhttp = new XMLHttpRequest();
+        xmlhttp.open("POST", "/todoapi/users/logout", true);
+        addAuthHeader(xmlhttp);
+        xmlhttp.send();
+        sessionStorage.clear();
+        window.location.assign("login.html");
+      }
+
+      var listId = null;
+
+      function urlParam(name) {
+        var results = new RegExp("[\\?&]" + name + "=([^&#]*)").exec(
+          window.location.href
+        );
+        if (results == null) return null;
+        return decodeURIComponent(results[1] || "");
+      }
+
+      function escapeHtml(value) {
+        if (value === null || value === undefined) return "";
+        return String(value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function buildItemsTable(items) {
+        var tableHTML =
+          "<tr>" +
+          '<th width="80px">Complete</th>' +
+          '<th width="160px">Name</th>' +
+          '<th width="220px">Description</th>' +
+          '<th width="140px">State</th>' +
+          '<th width="180px">Action</th>' +
+          "</tr>";
+
+        for (var i = 0; i < items.length; i++) {
+          var item = items[i];
+          var itemId = item.id;
+
+          var checked = item.state === "complete" ? "checked" : "";
+
+          tableHTML +=
+            "<tr>" +
+            '<td><input type="checkbox" id="complete_' +
+            itemId +
+            '" onchange="completeChanged(' +
+            itemId +
+            ')" ' +
+            checked +
+            " /></td>" +
+            '<td><input type="text" id="name_' +
+            itemId +
+            '" value="' +
+            escapeHtml(item.name) +
+            '" /></td>' +
+            '<td><input type="text" id="desc_' +
+            itemId +
+            '" value="' +
+            escapeHtml(item.description) +
+            '" /></td>' +
+            '<td><input type="text" id="state_' +
+            itemId +
+            '" value="' +
+            escapeHtml(item.state) +
+            '" /></td>' +
+            '<td class="action-buttons">' +
+            '<button type="button" onclick="saveItem(' +
+            itemId +
+            ')">Save</button> ' +
+            '<button type="button" onclick="deleteItemById(' +
+            itemId +
+            ')">Delete</button>' +
+            "</td>" +
+            "</tr>";
+        }
+
+        tableHTML +=
+          "<tr>" +
+          '<td><input type="checkbox" id="newComplete" onchange="newCompleteChanged()" /></td>' +
+          '<td><input type="text" id="newName" /></td>' +
+          '<td><input type="text" id="newDesc" /></td>' +
+          '<td><input type="text" id="newState" value="in-progress" /></td>' +
+          '<td class="action-buttons">' +
+          '<button type="button" onclick="saveNewItem()">Save</button> ' +
+          '<button type="button" onclick="addNewItem()">Add</button>' +
+          "</td>" +
+          "</tr>";
+
+        document.getElementById("todo-item-table").innerHTML = tableHTML;
+      }
+
+      function loadList() {
+        if (!listId) {
+          document.getElementById("page-message").innerHTML =
+            "Error: No list ID found in URL.";
+          return;
+        }
+
+        var xmlhttp = new XMLHttpRequest();
+        xmlhttp.onreadystatechange = function () {
+          if (this.readyState === 4) {
+            if (this.status === 200) {
+              try {
+                var responseObj = JSON.parse(this.responseText);
+              } catch (e) {
+                document.getElementById("page-message").innerHTML =
+                  "Error: Could not parse server response.";
+                console.log("JSON parse error: " + e.message);
+                console.log("incoming Text " + this.responseText);
+                return;
+              }
+              var list = responseObj.list || {};
+              document.getElementById("listName").value = list.name || "";
+              document.getElementById("page-message").innerHTML =
+                "Enter fields and click Save";
+            } else {
+              document.getElementById("page-message").innerHTML =
+                "Error: " + this.status + " " + this.statusText;
+              console.log("incoming Text " + this.responseText);
+            }
+          }
+        };
+        xmlhttp.open("GET", "/todoapi/lists/" + listId, true);
+        addAuthHeader(xmlhttp);
+        xmlhttp.send();
+
+        var xhttp2 = new XMLHttpRequest();
+        xhttp2.onreadystatechange = function () {
+          if (this.readyState === 4) {
+            if (this.status === 200) {
+              try {
+                var responseObj = JSON.parse(this.responseText);
+              } catch (e) {
+                console.log("JSON parse error: " + e.message);
+                console.log("incoming Text " + this.responseText);
+                buildItemsTable([]);
+                return;
+              }
+              var items = responseObj.items || [];
+              buildItemsTable(items);
+            } else {
+              buildItemsTable([]);
+              console.log("incoming Text " + this.responseText);
+            }
+          }
+        };
+        xhttp2.open("GET", "/todoapi/lists/" + listId + "/items", true);
+        addAuthHeader(xhttp2);
+        xhttp2.send();
+      }
+
+      function updateListName(e) {
+        e.preventDefault();
+
+        var name = document.getElementById("listName").value.trim();
+        var data = JSON.stringify({ name: name });
+
+        var xmlhttp = new XMLHttpRequest();
+        xmlhttp.onreadystatechange = function () {
+          if (this.readyState === 4) {
+            if (this.status === 200) {
+              document.getElementById("page-message").innerHTML = "List Updated";
+              loadList();
+            } else {
+              document.getElementById("page-message").innerHTML =
+                "Error: " + this.status + " " + this.statusText;
+              console.log("incoming Text " + this.responseText);
+            }
+          }
+        };
+
+        xmlhttp.open("PUT", "/todoapi/lists/" + listId, true);
+        xmlhttp.setRequestHeader("Content-type", "application/json");
+        addAuthHeader(xmlhttp);
+        xmlhttp.send(data);
+      }
+
+      function deleteThisList(e) {
+        e.preventDefault();
+
+        var xmlhttp = new XMLHttpRequest();
+        xmlhttp.onreadystatechange = function () {
+          if (this.readyState === 4) {
+            if (this.status === 200) {
+              window.location.assign("todo-list.html");
+            } else {
+              document.getElementById("page-message").innerHTML =
+                "Error: " + this.status + " " + this.statusText;
+              console.log("incoming Text " + this.responseText);
+            }
+          }
+        };
+
+        xmlhttp.open("DELETE", "/todoapi/lists/" + listId, true);
+        addAuthHeader(xmlhttp);
+        xmlhttp.send();
+      }
+
+      function completeChanged(itemId) {
+        var complete = document.getElementById("complete_" + itemId).checked;
+        document.getElementById("state_" + itemId).value = complete
+          ? "complete"
+          : "in-progress";
+      }
+
+      function newCompleteChanged() {
+        var complete = document.getElementById("newComplete").checked;
+        document.getElementById("newState").value = complete
+          ? "complete"
+          : "in-progress";
+      }
+
+      function saveItem(itemId) {
+        var complete = document.getElementById("complete_" + itemId).checked;
+        var name = document.getElementById("name_" + itemId).value.trim();
+        var description = document.getElementById("desc_" + itemId).value;
+        var state = document.getElementById("state_" + itemId).value.trim();
+
+        if (name === "") {
+          document.getElementById("page-message").innerHTML =
+            "Invalid name. Cannot be empty.";
+          document.getElementById("name_" + itemId).focus();
+          return;
+        }
+
+        if (state === "") state = complete ? "complete" : "in-progress";
+        if (complete) state = "complete";
+        document.getElementById("state_" + itemId).value = state;
+
+        var data = JSON.stringify({
+          name: name,
+          description: description,
+          state: state,
+        });
+
+        var xmlhttp = new XMLHttpRequest();
+        xmlhttp.onreadystatechange = function () {
+          if (this.readyState === 4) {
+            if (this.status === 200) {
+              document.getElementById("page-message").innerHTML = "Item Saved";
+              loadList();
+            } else {
+              document.getElementById("page-message").innerHTML =
+                "Error: " + this.status + " " + this.statusText;
+              console.log("incoming Text " + this.responseText);
+            }
+          }
+        };
+
+        xmlhttp.open(
+          "PUT",
+          "/todoapi/lists/" + listId + "/items/" + itemId,
+          true
+        );
+        xmlhttp.setRequestHeader("Content-type", "application/json");
+        addAuthHeader(xmlhttp);
+        xmlhttp.send(data);
+      }
+
+      function deleteItemById(itemId) {
+        var xmlhttp = new XMLHttpRequest();
+        xmlhttp.onreadystatechange = function () {
+          if (this.readyState === 4) {
+            if (this.status === 200) {
+              document.getElementById("page-message").innerHTML = "Item Deleted";
+              loadList();
+            } else {
+              document.getElementById("page-message").innerHTML =
+                "Error: " + this.status + " " + this.statusText;
+              console.log("incoming Text " + this.responseText);
+            }
+          }
+        };
+
+        xmlhttp.open(
+          "DELETE",
+          "/todoapi/lists/" + listId + "/items/" + itemId,
+          true
+        );
+        addAuthHeader(xmlhttp);
+        xmlhttp.send();
+      }
+
+      function addNewItem() {
+        var complete = document.getElementById("newComplete").checked;
+        var name = document.getElementById("newName").value.trim();
+        var description = document.getElementById("newDesc").value;
+        var state = document.getElementById("newState").value.trim();
+
+        if (name === "") {
+          document.getElementById("page-message").innerHTML =
+            "Invalid name. Cannot be empty.";
+          document.getElementById("newName").focus();
+          return;
+        }
+
+        if (state === "") state = complete ? "complete" : "in-progress";
+        if (complete) state = "complete";
+        document.getElementById("newState").value = state;
+
+        var data = JSON.stringify({
+          name: name,
+          description: description,
+          state: state,
+        });
+
+        var xmlhttp = new XMLHttpRequest();
+        xmlhttp.onreadystatechange = function () {
+          if (this.readyState === 4) {
+            if (this.status === 200 || this.status === 201) {
+              document.getElementById("page-message").innerHTML = "Item Added";
+              document.getElementById("newComplete").checked = false;
+              document.getElementById("newName").value = "";
+              document.getElementById("newDesc").value = "";
+              document.getElementById("newState").value = "in-progress";
+              loadList();
+            } else {
+              document.getElementById("page-message").innerHTML =
+                "Error: " + this.status + " " + this.statusText;
+              console.log("incoming Text " + this.responseText);
+            }
+          }
+        };
+
+        xmlhttp.open("POST", "/todoapi/lists/" + listId + "/items", true);
+        xmlhttp.setRequestHeader("Content-type", "application/json");
+        addAuthHeader(xmlhttp);
+        xmlhttp.send(data);
+      }
+
+      function saveNewItem() {
+        addNewItem();
+      }
+
+      document.onreadystatechange = function () {
+        if (document.readyState === "complete") {
+          listId = urlParam("id") || urlParam("listId");
+          loadList();
+        }
+      };
+    </script>
+  </body>
+</html>

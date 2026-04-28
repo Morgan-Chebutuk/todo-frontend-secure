@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>User Add</title>
+    <link rel="stylesheet" type="text/css" href="style.css" />
+  </head>
+  <body>
+    <h2>User Add</h2>
+
+    <div class="block-center">
+      <p><span id="page-message">Enter fields and click Save</span></p>
+      <p><span class="error-head">* required field.</span></p>
+
+      <form id="userForm" onsubmit="submitUser(event)">
+        First Name:
+        <input type="text" id="firstName" />
+        <span class="error">*</span>
+        <br /><br />
+        Last Name:
+        <input type="text" id="lastName" />
+        <span class="error">*</span>
+        <br /><br />
+        Username:
+        <input type="text" id="username" />
+        <span class="error">*</span>
+        <br /><br />
+        Password:
+        <input type="password" id="password" />
+        <span class="error">*</span>
+        <br /><br />
+        <button type="submit">Save</button>
+        <button type="button" onclick="window.location.assign('login.html')">
+          Cancel
+        </button>
+      </form>
+    </div>
+
+    <script>
+      function getAuthHeader() {
+        var token = sessionStorage.getItem("token");
+        if (token) return "Basic " + token;
+        return null;
+      }
+
+      function addAuthHeader(xmlhttp) {
+        var auth = getAuthHeader();
+        if (auth) xmlhttp.setRequestHeader("Authorization", auth);
+        xmlhttp.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+      }
+
+      function submitUser(e) {
+        e.preventDefault();
+
+        var firstName = document.getElementById("firstName").value.trim();
+        var lastName = document.getElementById("lastName").value.trim();
+        var username = document.getElementById("username").value.trim();
+        var password = document.getElementById("password").value;
+
+        if (
+          firstName === "" ||
+          lastName === "" ||
+          username === "" ||
+          password === ""
+        ) {
+          document.getElementById("page-message").innerHTML =
+            "Please fill in all fields.";
+          return;
+        }
+
+        var data = JSON.stringify({
+          firstName: firstName,
+          lastName: lastName,
+          username: username,
+          password: password,
+        });
+
+        var xmlhttp = new XMLHttpRequest();
+        xmlhttp.onreadystatechange = function () {
+          if (this.readyState === 4) {
+            if (this.status === 200 || this.status === 201) {
+              document.getElementById("page-message").innerHTML =
+                "User Added Successfully!";
+              document.getElementById("firstName").value = "";
+              document.getElementById("lastName").value = "";
+              document.getElementById("username").value = "";
+              document.getElementById("password").value = "";
+            } else if (this.status === 406) {
+              try {
+                var errors = JSON.parse(this.responseText);
+                var errorMsg = "";
+                for (var i = 0; i < errors.length; i++) {
+                  errorMsg += errors[i].message + " ";
+                }
+                document.getElementById("page-message").innerHTML = errorMsg;
+              } catch (ex) {
+                document.getElementById("page-message").innerHTML =
+                  "Error: Could not add user.";
+              }
+            } else {
+              document.getElementById("page-message").innerHTML =
+                "Error: " + this.status + " " + this.statusText;
+            }
+          }
+        };
+
+        xmlhttp.open("POST", "/todoapi/users/", true);
+        xmlhttp.setRequestHeader("Content-type", "application/json");
+        addAuthHeader(xmlhttp);
+        xmlhttp.send(data);
+      }
+    </script>
+  </body>
+</html>

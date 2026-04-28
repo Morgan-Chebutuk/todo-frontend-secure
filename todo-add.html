@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>List Add</title>
+    <link rel="stylesheet" type="text/css" href="style.css" />
+  </head>
+  <body>
+    <h2>List Add</h2>
+
+    <div class="block-center">
+      <p id="user-info"></p>
+      <p><span id="page-message">Enter fields and click Save</span></p>
+      <p><span class="error-head">* required field.</span></p>
+
+      <form id="todoForm" onsubmit="submitForm(event)">
+        Name:
+        <input type="text" id="name" />
+        <span id="nameErr" class="error">*</span>
+
+        <button type="submit">Add</button>
+        <button type="button" onclick="window.location.assign('todo-list.html')">
+          Cancel
+        </button>
+      </form>
+    </div>
+
+    <script>
+      function getAuthHeader() {
+        var token = sessionStorage.getItem("token");
+        if (token) return "Basic " + token;
+        return null;
+      }
+
+      function addAuthHeader(xmlhttp) {
+        var auth = getAuthHeader();
+        if (auth) xmlhttp.setRequestHeader("Authorization", auth);
+        xmlhttp.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+      }
+
+      function logout() {
+        var xmlhttp = new XMLHttpRequest();
+        xmlhttp.open("POST", "/todoapi/users/logout", true);
+        addAuthHeader(xmlhttp);
+        xmlhttp.send();
+        sessionStorage.clear();
+        window.location.assign("login.html");
+      }
+
+      function showUserInfo() {
+        var displayName = sessionStorage.getItem("displayName");
+        var el = document.getElementById("user-info");
+        if (displayName) {
+          el.innerHTML =
+            "Hi, " +
+            displayName +
+            " (<a href='#' onclick='logout(); return false;'>Logout</a>)";
+        }
+      }
+
+      showUserInfo();
+
+      function clearErrors() {
+        var errorElements = document.getElementsByClassName("error");
+        for (var i = 0; i < errorElements.length; i++) {
+          errorElements[i].innerHTML = "*";
+        }
+      }
+
+      function showValidationErrors(message) {
+        clearErrors();
+        document.getElementById("page-message").innerHTML =
+          "Fix errors and click Save";
+
+        for (var i = 0; i < message.length; i++) {
+          var field = message[i].attributeName;
+          var el = document.getElementById(field + "Err");
+          if (el) el.innerHTML = message[i].message;
+        }
+      }
+
+      function submitForm(e) {
+        e.preventDefault();
+        clearErrors();
+
+        var name = document.getElementById("name").value.trim();
+
+        var data = JSON.stringify({
+          name: name,
+        });
+
+        var xmlhttp = new XMLHttpRequest();
+        xmlhttp.onreadystatechange = function () {
+          if (this.readyState === 4) {
+            if (this.status === 406) {
+              try {
+                showValidationErrors(JSON.parse(this.responseText));
+              } catch (e) {
+                document.getElementById("page-message").innerHTML =
+                  "Error: Could not parse server response.";
+              }
+            } else if (this.status === 200 || this.status === 201) {
+              document.getElementById("page-message").innerHTML = "List Added";
+              window.location.assign("todo-list.html");
+            } else {
+              document.getElementById("page-message").innerHTML =
+                "Error: " + this.status + " " + this.statusText;
+              console.log("incoming Text " + this.responseText);
+            }
+          }
+        };
+
+        xmlhttp.open("POST", "/todoapi/lists", true);
+        xmlhttp.setRequestHeader("Content-type", "application/json");
+        addAuthHeader(xmlhttp);
+        xmlhttp.send(data);
+      }
+    </script>
+  </body>
+</html>

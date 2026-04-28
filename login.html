@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Login</title>
+    <link rel="stylesheet" type="text/css" href="style.css" />
+  </head>
+  <body>
+    <h2>Login</h2>
+
+    <div class="block-center">
+      <p><span id="page-message">Enter fields and click Login</span></p>
+      <p><span class="error-head">* required field.</span></p>
+
+      <form id="loginForm" onsubmit="submitLogin(event)">
+        Username:
+        <input type="text" id="username" />
+        <span class="error">*</span>
+        <br /><br />
+        Password:
+        <input type="password" id="password" />
+        <span class="error">*</span>
+        <br /><br />
+        <button type="submit">Login</button>
+      </form>
+
+      <p><a href="user-add.html">Click to add new user</a></p>
+    </div>
+
+    <script>
+      function getAuthHeader() {
+        var token = sessionStorage.getItem("token");
+        if (token) return "Basic " + token;
+        return null;
+      }
+
+      function addAuthHeader(xmlhttp) {
+        var auth = getAuthHeader();
+        if (auth) xmlhttp.setRequestHeader("Authorization", auth);
+        xmlhttp.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+      }
+
+      function submitLogin(e) {
+        e.preventDefault();
+
+        var username = document.getElementById("username").value.trim();
+        var password = document.getElementById("password").value;
+
+        if (username === "" || password === "") {
+          document.getElementById("page-message").innerHTML =
+            "Please enter both username and password.";
+          return;
+        }
+
+        var data = JSON.stringify({
+          username: username,
+          password: password,
+        });
+
+        var xmlhttp = new XMLHttpRequest();
+        xmlhttp.onreadystatechange = function () {
+          if (this.readyState === 4) {
+            if (this.status === 200) {
+              var token = btoa(username + ":" + password);
+              sessionStorage.setItem("token", token);
+              sessionStorage.setItem("username", username);
+
+              // Get user full name for display on other pages
+              var xhr = new XMLHttpRequest();
+              xhr.onreadystatechange = function () {
+                if (this.readyState === 4) {
+                  if (this.status === 200) {
+                    try {
+                      var userObj = JSON.parse(this.responseText);
+                      var user = userObj.user || userObj;
+                      var fullName =
+                        (user.firstName || "") + " " + (user.lastName || "");
+                      fullName = fullName.trim();
+                      if (fullName) {
+                        sessionStorage.setItem("displayName", fullName);
+                      } else {
+                        sessionStorage.setItem("displayName", username);
+                      }
+                    } catch (ex) {
+                      sessionStorage.setItem("displayName", username);
+                    }
+                  } else {
+                    sessionStorage.setItem("displayName", username);
+                  }
+                  window.location.assign("todo-list.html");
+                }
+              };
+              xhr.open("GET", "/todoapi/users/", true);
+              xhr.setRequestHeader("Authorization", "Basic " + token);
+              xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+              xhr.send();
+            } else {
+              document.getElementById("page-message").innerHTML =
+                "Login Failed. Please check your username and password.";
+            }
+          }
+        };
+
+        var token = btoa(username + ":" + password);
+        xmlhttp.open("POST", "/todoapi/users/login", true);
+        xmlhttp.setRequestHeader("Content-type", "application/json");
+        xmlhttp.setRequestHeader("Authorization", "Basic " + token);
+        xmlhttp.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+        xmlhttp.send(data);
+      }
+    </script>
+  </body>
+</html>
